@@ -1,0 +1,302 @@
+-- BetterChances (LocalScript)
+-- Cliente-only: crea la GUI, activa DoubledChances = true en Player.UserDataHolder
+-- y muestra botones para ajustar ChanceTickets solo cuando DoubledChances == true.
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+
+-- UTIL: crea o devuelve instancia hija del parent con nombre y clase opcional
+local function getOrCreate(parent, className, name)
+	local inst = parent:FindFirstChild(name)
+	if inst and inst.ClassName == className then return inst end
+	local newInst = Instance.new(className)
+	newInst.Name = name
+	newInst.Parent = parent
+	return newInst
+end
+
+-- CREAR GUI
+local gui = Instance.new("ScreenGui")
+gui.Name = "BetterChances"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.new(0,320,0,180)
+main.Position = UDim2.new(0.35,0,0.3,0)
+main.BackgroundColor3 = Color3.fromRGB(24,24,32)
+main.BorderSizePixel = 0
+main.Parent = gui
+local mc = Instance.new("UICorner", main)
+mc.CornerRadius = UDim.new(0,10)
+
+local titleBar = Instance.new("Frame", main)
+titleBar.Name = "TitleBar"
+titleBar.Size = UDim2.new(1,0,0,32)
+titleBar.BackgroundTransparency = 1
+titleBar.Active = true
+
+local title = Instance.new("TextLabel", titleBar)
+title.Size = UDim2.new(0.7,0,1,0)
+title.Position = UDim2.new(0.04,0,0,0)
+title.BackgroundTransparency = 1
+title.Text = "BetterChances"
+title.TextColor3 = Color3.fromRGB(220,220,255)
+title.Font = Enum.Font.GothamBold
+title.TextScaled = true
+
+local btnMin = Instance.new("TextButton", titleBar)
+btnMin.Name = "Minimize"
+btnMin.Size = UDim2.new(0,30,0,22)
+btnMin.Position = UDim2.new(0.86,0,0.06,0)
+btnMin.Text = "-"
+btnMin.Font = Enum.Font.GothamBold
+btnMin.TextScaled = true
+btnMin.BackgroundColor3 = Color3.fromRGB(36,36,48)
+btnMin.TextColor3 = Color3.fromRGB(230,230,255)
+Instance.new("UICorner", btnMin)
+
+local content = Instance.new("Frame", main)
+content.Name = "Content"
+content.Size = UDim2.new(1,0,1,-36)
+content.Position = UDim2.new(0,0,0,36)
+content.BackgroundTransparency = 1
+
+-- Player label
+local nameLabel = Instance.new("TextLabel", content)
+nameLabel.Size = UDim2.new(1, -12, 0, 28)
+nameLabel.Position = UDim2.new(0,6,0,4)
+nameLabel.BackgroundTransparency = 1
+nameLabel.Text = "Player: "..(player.Name or "Unknown")
+nameLabel.TextColor3 = Color3.fromRGB(200,200,255)
+nameLabel.Font = Enum.Font.Gotham
+nameLabel.TextSize = 16
+nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+-- Status / messages
+local msgLabel = Instance.new("TextLabel", content)
+msgLabel.Size = UDim2.new(1, -12, 0, 18)
+msgLabel.Position = UDim2.new(0,6,0,34)
+msgLabel.BackgroundTransparency = 1
+msgLabel.Text = ""
+msgLabel.TextColor3 = Color3.fromRGB(200,170,170)
+msgLabel.Font = Enum.Font.Gotham
+msgLabel.TextSize = 14
+msgLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+-- Current value display
+local valueLabel = Instance.new("TextLabel", content)
+valueLabel.Size = UDim2.new(1, -12, 0, 20)
+valueLabel.Position = UDim2.new(0,6,0,56)
+valueLabel.BackgroundTransparency = 1
+valueLabel.Text = "ChanceTickets: ?"
+valueLabel.TextColor3 = Color3.fromRGB(200,200,255)
+valueLabel.Font = Enum.Font.Gotham
+valueLabel.TextSize = 15
+valueLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+-- Buttons container (hidden until DoubledChances true)
+local buttonsFrame = Instance.new("Frame", content)
+buttonsFrame.Size = UDim2.new(1, -12, 0, 64)
+buttonsFrame.Position = UDim2.new(0,6,0,82)
+buttonsFrame.BackgroundTransparency = 1
+buttonsFrame.Visible = false
+
+local function makeBtn(text, x, parent)
+	local b = Instance.new("TextButton", parent)
+	b.Size = UDim2.new(0,62,0,28)
+	b.Position = UDim2.new(0, x, 0, 0)
+	b.Text = text
+	b.Font = Enum.Font.Gotham
+	b.TextColor3 = Color3.fromRGB(230,230,255)
+	b.TextSize = 16
+	b.BackgroundColor3 = Color3.fromRGB(38,38,52)
+	Instance.new("UICorner", b)
+	return b
+end
+
+-- row 1: +5 +10 +100
+local plus5 = makeBtn("+5", 0.02, buttonsFrame)
+local plus10 = makeBtn("+10", 0.225, buttonsFrame)
+local plus100 = makeBtn("+100", 0.45, buttonsFrame)
+
+-- row 2: -5 -10 -100
+local minus5 = makeBtn("-5", 0.02, buttonsFrame)
+minus5.Position = UDim2.new(0,6,0,34)
+local minus10 = makeBtn("-10", 0.225, buttonsFrame)
+minus10.Position = UDim2.new(0, (0.225 * buttonsFrame.AbsoluteSize.X) / math.max(1, buttonsFrame.AbsoluteSize.X), 0, 34) -- fallback; we'll reposition below
+minus10.Position = UDim2.new(0,108,0,34)
+local minus100 = makeBtn("-100", 0.45, buttonsFrame)
+minus100.Position = UDim2.new(0,206,0,34)
+
+-- Reposition properly with offsets (safer)
+plus5.Position = UDim2.new(0,6,0,0)
+plus10.Position = UDim2.new(0,110,0,0)
+plus100.Position = UDim2.new(0,214,0,0)
+minus5.Position = UDim2.new(0,6,0,34)
+minus10.Position = UDim2.new(0,110,0,34)
+minus100.Position = UDim2.new(0,214,0,34)
+
+-- Helper: show message briefly
+local messageTween
+local function showMessage(text, color)
+	msgLabel.TextColor3 = color or Color3.fromRGB(200,170,170)
+	msgLabel.Text = text
+	-- auto-clear after 3s
+	task.cancel(messageTween or task.spawn(function() end))
+	messageTween = task.spawn(function()
+		task.wait(3)
+		-- only clear if same message
+		if msgLabel.Text == text then msgLabel.Text = "" end
+	end)
+end
+
+-- Drag behavior (mouse + touch) - compatible
+local dragging = false
+local dragStartPos, guiStartPos
+
+titleBar.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStartPos = input.Position
+		guiStartPos = main.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStartPos
+		main.Position = UDim2.new(
+			guiStartPos.X.Scale,
+			guiStartPos.X.Offset + delta.X,
+			guiStartPos.Y.Scale,
+			guiStartPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+-- Minimize / restore
+local minimized = false
+btnMin.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	if minimized then
+		content.Visible = false
+		title.Text = "BC"
+		btnMin.Text = "+"
+		TweenService:Create(main, TweenInfo.new(0.18), {Size = UDim2.new(0,60,0,40)}):Play()
+		btnMin.Position = UDim2.new(0.6,0,0.1,0)
+	else
+		content.Visible = true
+		title.Text = "BetterChances"
+		btnMin.Text = "-"
+		TweenService:Create(main, TweenInfo.new(0.18), {Size = UDim2.new(0,320,0,180)}):Play()
+		btnMin.Position = UDim2.new(0.86,0,0.06,0)
+	end
+end)
+
+-- DATA: ensure UserDataHolder and DoubledChances (client-side only, ephemeral)
+local userData = player:FindFirstChild("UserDataHolder")
+if not userData then
+	userData = Instance.new("Folder")
+	userData.Name = "UserDataHolder"
+	userData.Parent = player
+end
+
+local doubled = userData:FindFirstChild("DoubledChances")
+if not doubled or not doubled:IsA("BoolValue") then
+	doubled = Instance.new("BoolValue")
+	doubled.Name = "DoubledChances"
+	doubled.Value = false
+	doubled.Parent = userData
+end
+
+-- Force enable as requested (client-only)
+doubled.Value = true
+showMessage("DoubledChances enabled", Color3.fromRGB(150,230,150))
+
+-- Function to get or create ChanceTickets (IntValue) in userData
+local function getChanceTickets(createIfMissing)
+	local iv = userData:FindFirstChild("ChanceTickets")
+	if iv and iv:IsA("IntValue") then return iv end
+	if createIfMissing then
+		local newIv = Instance.new("IntValue")
+		newIv.Name = "ChanceTickets"
+		newIv.Value = 1
+		newIv.Parent = userData
+		return newIv
+	end
+	return nil
+end
+
+-- Update UI visibility based on doubled.Value
+local function refreshButtonsVisibility()
+	if doubled.Value == true then
+		buttonsFrame.Visible = true
+		-- update display
+		local iv = getChanceTickets(false)
+		valueLabel.Text = "ChanceTickets: "..(iv and tostring(iv.Value) or "0")
+	else
+		buttonsFrame.Visible = false
+		valueLabel.Text = "ChanceTickets: ?"
+	end
+end
+
+-- initial refresh
+refreshButtonsVisibility()
+
+-- React to changes of doubled or chancetickets
+doubled.Changed:Connect(function()
+	refreshButtonsVisibility()
+end)
+
+local chanceConn
+local function connectChanceLabel()
+	local iv = getChanceTickets(false)
+	if chanceConn then chanceConn:Disconnect(); chanceConn = nil end
+	if iv then
+		valueLabel.Text = "ChanceTickets: "..tostring(iv.Value)
+		chanceConn = iv.Changed:Connect(function()
+			valueLabel.Text = "ChanceTickets: "..tostring(iv.Value)
+		end)
+	else
+		valueLabel.Text = "ChanceTickets: 0"
+	end
+end
+connectChanceLabel()
+
+-- Button behaviour
+local function applyDelta(delta)
+	local iv = getChanceTickets(true) -- create if missing
+	local current = iv.Value or 0
+	local newValue = current + delta
+	if newValue < 1 then
+		iv.Value = 1
+		showMessage("value cannot be -1 or low, try again", Color3.fromRGB(255,140,140))
+		return
+	end
+	iv.Value = newValue
+	showMessage((delta>0 and "+" or "")..tostring(delta).." applied â€” now "..tostring(iv.Value), Color3.fromRGB(150,230,150))
+end
+
+plus5.MouseButton1Click:Connect(function() applyDelta(5) end)
+plus10.MouseButton1Click:Connect(function() applyDelta(10) end)
+plus100.MouseButton1Click:Connect(function() applyDelta(100) end)
+minus5.MouseButton1Click:Connect(function() applyDelta(-5) end)
+minus10.MouseButton1Click:Connect(function() applyDelta(-10) end)
+minus100.MouseButton1Click:Connect(function() applyDelta(-100) end)
+
+-- final connect to show current when ChanceTickets created externally later
+-- if ChanceTickets created later, reconnect to update
+userData.ChildAdded:Connect(function(child)
+	if child and child:IsA("IntValue") and child.Name == "ChanceTickets" then
+		connectChanceLabel()
+	end
+end)
